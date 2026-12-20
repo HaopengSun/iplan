@@ -1,0 +1,11 @@
+# Example positions file. Copy to configs/holdings.yaml (kept out of git) and edit it there.
+account:
+  capital: 100000
+  risk_per_trade: 0.01      # max loss per position, share of capital
+  max_open_risk: 0.06       # max total loss if every stop is hit
+holdings: []
+#  - ticker: NVDA
+#    shares: 100
+#    avg_cost: 120.50
+#    strategy: chip_support
+#    stop: 112.00            # optional; computed from the support if left out

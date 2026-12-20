@@ -1,0 +1,27 @@
+# Investment Plan defaults. CLI flags override these; these override built-in defaults.
+data:
+  source: yfinance
+  cache_dir: ~/.iplan/cache
+  min_history_years: 3      # tickers with less history are skipped by every command
+  warmup_years: 3           # extra history fetched before --start (36-month chip window, 20-week MA)
+  default_years: 15         # default backtest window
+  requests_per_second: 2
+  retries: 3
+store:
+  path: ~/.iplan/results.duckdb
+reports:
+  out_dir: reports
+  plotly_js: cdn            # or inline, for offline files
+web:
+  host: 127.0.0.1
+  port: 8050
+  max_jobs: 1
+watchlist:
+  - {ticker: NVDA,  index: SOXX}
+  - {ticker: AMD,   index: SOXX}
+  - {ticker: INTC,  index: SOXX}
+  - {ticker: GOOGL, index: QQQ}
+  - {ticker: AMZN,  index: QQQ}
+  - {ticker: META,  index: QQQ}
+  - {ticker: MSFT,  index: QQQ}
+default_index: QQQ
