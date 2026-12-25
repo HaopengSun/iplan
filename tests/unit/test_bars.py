@@ -6,7 +6,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from conftest import et, make_daily
-from iplan.core.bars import add_mas, to_monthly, to_weekly
+from iplan.core.bars import to_monthly, to_weekly
 
 
 def _days(*dates: str) -> pd.DataFrame:
@@ -49,14 +49,6 @@ def test_friday_week_counts_only_after_the_close():
     daily = _days("2026-12-14", "2026-12-18")
     assert len(to_weekly(daily, now=et(2026, 12, 18, 15))) == 0
     assert len(to_weekly(daily, now=et(2026, 12, 18, 17))) == 1
-
-
-def test_moving_averages_need_a_full_window():
-    daily = make_daily(start="2026-01-05", end="2026-12-18")
-    w = add_mas(to_weekly(daily, now=et(2026, 12, 19)))
-    assert w["ma20"].iloc[:19].isna().all()
-    assert w["ma20"].iloc[19] == pytest.approx(w["close"].iloc[:20].mean())
-    assert w["ma5"].iloc[-1] == pytest.approx(w["close"].iloc[-5:].mean())
 
 
 def test_monthly_bars():
