@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -36,6 +35,7 @@ from iplan.core import clock
 from iplan.core.data.shares import split_adjust_shares
 from iplan.core.data.source import PRICE_COLUMNS, DataSource
 from iplan.core.errors import DataUnavailable
+from iplan.core.io import write_atomic
 
 log = logging.getLogger(__name__)
 
@@ -54,12 +54,6 @@ class FetchReport:
     last: date | None
     seconds: float
     warnings: list[str] = field(default_factory=list)
-
-
-def _write_atomic(path: Path, write: Callable[[Path], None]) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    write(tmp)
-    os.replace(tmp, path)
 
 
 def _to_date(x: Any) -> date | None:
@@ -125,14 +119,14 @@ class MarketData:
     def _write_meta(self, ticker: str, meta: dict[str, Any]) -> None:
         meta = {**meta, "version": META_VERSION, "ticker": ticker.upper()}
         text = json.dumps(meta, indent=2, sort_keys=True)
-        _write_atomic(self._path(ticker, "meta.json"), lambda p: p.write_text(text, "utf-8"))
+        write_atomic(self._path(ticker, "meta.json"), lambda p: p.write_text(text, "utf-8"))
 
     def _read_parquet(self, ticker: str, kind: str) -> pd.DataFrame | None:
         p = self._path(ticker, f"{kind}.parquet")
         return pd.read_parquet(p) if p.exists() else None
 
     def _write_parquet(self, ticker: str, kind: str, df: pd.DataFrame) -> None:
-        _write_atomic(self._path(ticker, f"{kind}.parquet"), lambda p: df.to_parquet(p))
+        write_atomic(self._path(ticker, f"{kind}.parquet"), lambda p: df.to_parquet(p))
 
     # -- prices -----------------------------------------------------------------
 

@@ -73,6 +73,26 @@ def test_info_and_bars(fake):
     assert "2026-12-18" in bars.output
 
 
+def test_chips(fake, isolated_home):
+    runner.invoke(app, ["data", "fetch", "NVDA"])
+    r = runner.invoke(app, ["data", "chips", "nvda", "--date", "2020-06-10", "--history", "3"])
+    assert r.exit_code == 0, r.output
+    assert "week ending 2020-06-05" in r.output
+    assert "chips in profit" in r.output and "Price peaks" in r.output
+    assert "2020-05-22" in r.output and "2020-05-15" not in r.output
+    assert len(list((isolated_home / "cache" / "indicators").glob("NVDA_chips_a_*.npz"))) == 1
+
+
+def test_chips_problems(fake):
+    assert runner.invoke(app, ["data", "chips", "NVDA"]).exit_code == 3  # not fetched
+    runner.invoke(app, ["data", "fetch", "NVDA", "NEWCO"])
+    assert "Not built yet" in runner.invoke(app, ["data", "chips", "NVDA", "--model", "B"]).output
+    assert runner.invoke(app, ["data", "chips", "NVDA", "--model", "C"]).exit_code == 2
+    assert runner.invoke(app, ["data", "chips", "NVDA", "--bins", "0"]).exit_code == 2
+    assert runner.invoke(app, ["data", "chips", "NVDA", "--date", "1999-01-01"]).exit_code == 3
+    assert "Less than 36 months" in runner.invoke(app, ["data", "chips", "NEWCO"]).output
+
+
 def test_info_for_missing_ticker(fake):
     r = runner.invoke(app, ["data", "info", "AAPL"])
     assert r.exit_code == 3
