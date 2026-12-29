@@ -14,7 +14,6 @@ import pandas as pd
 from iplan.core import clock
 
 _AGG = {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
-MA_WINDOWS = (5, 10, 20)
 
 
 def _resample(daily: pd.DataFrame, freq: str) -> tuple[pd.DataFrame, pd.PeriodIndex]:
@@ -48,14 +47,3 @@ def to_monthly(daily: pd.DataFrame) -> pd.DataFrame:
     """Monthly OHLCV bars (report charts only), labelled by each month's last trading day."""
     monthly, _ = _resample(daily, "M")
     return monthly
-
-
-def add_mas(weekly: pd.DataFrame, windows: tuple[int, ...] = MA_WINDOWS) -> pd.DataFrame:
-    """Add simple moving averages of the weekly close (ma5, ma10, ma20).
-
-    An MA is NaN until it has a full window, so the trend rule can skip those weeks.
-    """
-    out = weekly.copy()
-    for w in windows:
-        out[f"ma{w}"] = out["close"].rolling(w, min_periods=w).mean()
-    return out
