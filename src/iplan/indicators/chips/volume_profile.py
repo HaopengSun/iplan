@@ -10,14 +10,12 @@ import pandas as pd
 from pydantic import Field
 
 from iplan.indicators.base import Bars, IndicatorParams, register
-from iplan.indicators.chips.grid import PriceGrid
 from iplan.indicators.chips.spread import spread_volume
-from iplan.indicators.chips.types import ChipSnapshots
+from iplan.indicators.chips.types import ChipParams, ChipSnapshots
 
 
-class ChipAParams(IndicatorParams):
+class ChipAParams(ChipParams):
     lookback_months: int = Field(36, ge=1)
-    bucket_pct: float = Field(0.005, ge=0.0005, le=0.05)  # width of the fixed price buckets
 
 
 @dataclass(frozen=True)
@@ -54,24 +52,13 @@ class ChipsA:
     version: ClassVar[int] = 1
     Params: ClassVar[type[IndicatorParams]] = ChipAParams
     cacheable: ClassVar[bool] = True
+    uses_shares: ClassVar[bool] = False
 
     def compute(self, bars: Bars, params: ChipAParams) -> ChipSnapshots:
         return VolumeProfile(params).snapshots(bars.daily, bars.weekly.index)
 
     def to_arrays(self, result: ChipSnapshots) -> dict[str, np.ndarray]:
-        return {
-            "pct": np.array(result.grid.pct),
-            "k0": np.array(result.grid.k0),
-            "week_ends": result.week_ends.to_numpy(dtype="datetime64[ns]"),
-            "mass": result.mass,
-            "warm": result.warm,
-        }
+        return result.to_arrays()
 
     def from_arrays(self, arrays: dict[str, np.ndarray]) -> ChipSnapshots:
-        mass = arrays["mass"]
-        return ChipSnapshots(
-            PriceGrid(float(arrays["pct"]), int(arrays["k0"]), mass.shape[1]),
-            pd.DatetimeIndex(arrays["week_ends"], name="date"),
-            mass,
-            arrays["warm"],
-        )
+        return ChipSnapshots.from_arrays(arrays)

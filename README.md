@@ -17,7 +17,7 @@ US stocks only, free data from Yahoo Finance via [yfinance](https://github.com/r
 | --- | --- | --- |
 | M1 Core | Settings, CLI skeleton, Yahoo data source, parquet cache, earnings dates, weekly bars, 3-year history rule | Done |
 | M2 Indicators | Moving averages, chip model A (volume profile), peak finding | Done |
-| M3 Chip model B | Turnover-decay chip model (like Tonghuashun 筹码分布) | Next |
+| M3 Chip model B | Turnover-decay chip model (like Tonghuashun 筹码分布) | Built; `--decay` not yet matched to Tonghuashun |
 | M4 Engine | Strategy plugin contract, simulator, `chip_support` strategy | Planned |
 | M5 Plan scan | `iplan plan scan`: buy setups on the watchlist this week | Planned |
 | M6 Backtest report | Random-entry baseline, metrics, DuckDB results store, HTML reports | Planned |
@@ -46,6 +46,7 @@ uv run iplan data info NVDA         # what the cache holds for a ticker
 uv run iplan data bars NVDA         # recent weekly bars with 5/10/20-week moving averages
 uv run iplan data chips NVDA        # price peaks and support from the chip distribution
 uv run iplan data chips NVDA --date 2023-10-27 --history 26   # a past week, plus 26 weeks of supports
+uv run iplan data chips NVDA --model B --decay 1.5            # one model only, old chips fade faster
 uv run iplan config show            # the settings a run will use
 uv run iplan --help                 # all commands
 ```
@@ -75,13 +76,13 @@ src/iplan/
 │   ├── base.py          # indicator contract and compute()
 │   ├── cache.py         # chip results in ~/.iplan/cache/indicators
 │   ├── ma.py            # weekly moving averages
-│   └── chips/           # price buckets, volume spreading, model A, peaks and support
+│   └── chips/           # price buckets, volume spreading, models A and B, peaks and support
 └── core/
     ├── data/
     │   ├── source.py    # DataSource interface: any data provider must fit it
     │   ├── yfinance.py  # Yahoo Finance implementation (rate limit + retries)
     │   ├── cache.py     # parquet cache: full / tail / cached decisions
-    │   └── shares.py    # share-count split adjustment
+    │   └── shares.py    # share counts: split adjustment, bad-value clean-up
     ├── bars.py          # daily -> weekly (W-FRI) and monthly bars
     ├── events.py        # earnings-date helpers
     ├── universe.py      # 3-year history rule, backtest start adjustment

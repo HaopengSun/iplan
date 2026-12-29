@@ -9,7 +9,7 @@ import pandas as pd
 import typer
 from rich.table import Table
 
-from iplan.cli.common import console, err_console, not_built, state
+from iplan.cli.common import console, err_console, state
 from iplan.core import bars, clock, events, universe
 from iplan.core.data.cache import FetchReport, MarketData
 from iplan.core.data.source import DataSource
@@ -20,6 +20,7 @@ from iplan.indicators.base import parse_params
 from iplan.indicators.chips.peaks import (
     Peak,
     PeakParams,
+    average_cost,
     find_peaks,
     pick_support,
     profit_ratio,
@@ -237,8 +238,13 @@ def chips(
     on: datetime | None = typer.Option(
         None, "--date", formats=["%Y-%m-%d"], help="Use the last completed week up to this date."
     ),
-    model: str = typer.Option("A", help="Chip model: A (volume profile). B arrives in M3."),
+    model: str = typer.Option(
+        "both", help="Chip model: A (volume profile), B (turnover decay) or both."
+    ),
     lookback_months: int = typer.Option(36, help="Months of volume counted by model A."),
+    decay: float = typer.Option(
+        1.0, help="How fast old chips fade in model B; 2 is twice as fast."
+    ),
     bins: int = typer.Option(100, help="Price buckets used to look for peaks."),
     max_dist: float = typer.Option(0.15, help="Support is at most this far below the close."),
     min_strength: float = typer.Option(0.08, help="Smallest share of all chips at a support."),
@@ -246,54 +252,78 @@ def chips(
     history: int = typer.Option(0, min=0, help="Also show the support of the last N weeks."),
     ma_tol: float = typer.Option(0.02, min=0, help="How close an MA must be to match a support."),
 ) -> None:
-    """Show where shares changed hands: price peaks and the support level."""
-    if model.upper() == "B":
-        not_built("M3 (model B)")
-        return
+    """Show the chip distribution: price peaks and the support level."""
     settings = state(ctx).settings
     try:
-        if model.upper() != "A":
-            raise ConfigError(f"Unknown chip model: {model} (use A)")
+        names = {"A": ["A"], "B": ["B"], "BOTH": ["A", "B"]}.get(model.upper())
+        if names is None:
+            raise ConfigError(f"Unknown chip model: {model} (use A, B or both)")
         params = parse_params(
             PeakParams,
             "peak",
             {"bins": bins, "max_dist": max_dist, "min_strength": min_strength},
         )
-        data = Bars.from_daily(ticker, make_market_data(settings).prices(ticker))
-        chips_spec = IndicatorSpec.of("chips_a", lookback_months=lookback_months)
+        md = make_market_data(settings)
+        data = Bars.from_daily(ticker, md.prices(ticker), shares=md.shares(ticker))
+        no_shares = data.shares is None or data.shares.empty
+        if len(names) == 2 and no_shares:
+            names = ["A"]
+            console.print(
+                f"[yellow]Model B skipped:[/yellow] no share counts are cached for {data.ticker}."
+            )
+        specs = {
+            "A": IndicatorSpec.of("chips_a", lookback_months=lookback_months),
+            "B": IndicatorSpec.of("chips_b", decay=decay),
+        }
         ma_spec = IndicatorSpec.of("ma")
         cache = IndicatorCache(settings.cache_dir / "indicators")
-        results = compute([chips_spec, ma_spec], data, cache)
-        snaps: ChipSnapshots = results[chips_spec]
-        week = snaps.row_at(_parse_date(on) or clock.today_et())
+        results = compute([ma_spec, *(specs[n] for n in names)], data, cache)
+        week = results[specs[names[0]]].row_at(_parse_date(on) or clock.today_et())
     except IplanError as e:
         err_console.print(f"[red]{e}[/red]")
         raise typer.Exit(e.exit_code) from e
 
-    close = float(data.weekly["close"].iloc[week])
+    week_end, close = data.weekly.index[week], float(data.weekly["close"].iloc[week])
+    console.print(f"[bold]{data.ticker}[/bold] week ending {week_end.date()}, close {close:.2f}")
+    for name in names:
+        snaps: ChipSnapshots = results[specs[name]]
+        if name == "A":
+            title = f"Model A: all trading in the last {lookback_months} months"
+            not_warm = f"Less than {lookback_months} months of history before this week."
+        else:
+            title = f"Model B: chips fade as shares change hands, decay {decay:g}"
+            not_warm = "Too little trading before this week for model B to settle."
+        console.rule(f"[bold]{title}[/bold]", align="left")
+        if not snaps.warm[week]:
+            console.print(f"[yellow]{not_warm}[/yellow]")
+        if name == "B" and data.shares is not None and week_end < data.shares.index.min():
+            console.print(
+                f"[yellow]Share counts start {data.shares.index.min().date()}; this week uses "
+                "the first known count, so it is less reliable.[/yellow]"
+            )
+        _print_chips(snaps, week, close, params, top)
+        if history:
+            weeks = slice(max(0, week + 1 - history), week + 1)
+            part = ChipSnapshots(
+                snaps.grid, snaps.week_ends[weeks], snaps.mass[weeks], snaps.warm[weeks]
+            )
+            weekly = data.weekly.iloc[weeks]
+            table = weekly.join(results[ma_spec]).join(supports(part, weekly["close"], params))
+            _print_support_history(table, ma_tol)
+
+
+def _print_chips(
+    snaps: ChipSnapshots, week: int, close: float, params: PeakParams, top: int
+) -> None:
     mass = snaps.mass[week]
     peaks = find_peaks(snaps.grid, mass, close, params)
     best = pick_support(peaks)
-
     console.print(
-        f"[bold]{data.ticker}[/bold] chip model A, {lookback_months} months, "
-        f"week ending {snaps.week_ends[week].date()}"
+        f"Chips in profit {profit_ratio(snaps.grid, mass, close):.1%}, "
+        f"average cost {average_cost(snaps.grid, mass):.2f}"
     )
-    console.print(f"Close {close:.2f}, chips in profit {profit_ratio(snaps.grid, mass, close):.1%}")
-    if not snaps.warm[week]:
-        console.print(
-            f"[yellow]Less than {lookback_months} months of history before this week.[/yellow]"
-        )
     _print_peaks(peaks, best, top)
     _print_histogram(snaps, week, close, best)
-    if history:
-        first = max(0, week + 1 - history)
-        weekly = data.weekly.iloc[first : week + 1]
-        part = ChipSnapshots(
-            snaps.grid, weekly.index, snaps.mass[first : week + 1], snaps.warm[first : week + 1]
-        )
-        table = weekly.join(results[ma_spec]).join(supports(part, weekly["close"], params))
-        _print_support_history(table, ma_tol)
 
 
 def _print_peaks(peaks: list[Peak], best: Peak | None, top: int) -> None:
@@ -321,7 +351,7 @@ def _print_histogram(snaps: ChipSnapshots, week: int, close: float, best: Peak |
     table.add_column("Price", justify="right")
     table.add_column("Share", justify="right")
     table.add_column("")
-    total, biggest = mass.sum(), mass.max()
+    total, biggest = snaps.mass[week].sum(dtype="float64"), mass.max()
     for i in reversed(range(len(mass))):
         lo, hi = edges[i], edges[i + 1]
         marks = [

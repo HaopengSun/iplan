@@ -18,6 +18,7 @@ from iplan.indicators.chips.grid import PriceGrid
 from iplan.indicators.chips.types import ChipSnapshots
 
 _PAD = 5  # empty buckets on both sides, so a peak at the edge of the range is found too
+_TAIL = 0.001  # share of chips ignored at each end when choosing the zoom
 
 
 class PeakParams(IndicatorParams):
@@ -42,11 +43,15 @@ def rebin(grid: PriceGrid, mass: np.ndarray, bins: int) -> tuple[np.ndarray, np.
 
     Returns (edges, mass). A fine bucket that straddles an edge is divided between
     both sides; assigning it whole would create false peaks. Never finer than the grid.
+
+    The outermost 0.1% of chips at each end don't count when choosing the range: in
+    model B old chips never reach exactly zero, and would stretch it over all history.
     """
-    held = np.flatnonzero(mass > 0)
-    if not len(held):
+    running = np.cumsum(mass, dtype="float64")
+    if not len(running) or running[-1] <= 0:
         return np.empty(0), np.empty(0)
-    lo, hi = held[0], held[-1] + 1
+    lo = int(np.searchsorted(running, _TAIL * running[-1], side="right"))
+    hi = int(np.searchsorted(running, (1 - _TAIL) * running[-1])) + 1
     fine_edges = grid.log_edges[lo : hi + 1]
     below = np.concatenate([[0.0], np.cumsum(mass[lo:hi], dtype="float64")])
     edges = np.linspace(fine_edges[0], fine_edges[-1], min(bins, hi - lo) + 1)
@@ -106,6 +111,12 @@ def supports(
     out = pd.DataFrame(rows, columns=["support", "strength"], index=close.index)
     out["warm"] = snaps.warm
     return out
+
+
+def average_cost(grid: PriceGrid, mass: np.ndarray) -> float:
+    """Average price of all chips (Tonghuashun's 平均成本)."""
+    total = mass.sum(dtype="float64")
+    return float((mass * grid.centres).sum() / total) if total > 0 else float("nan")
 
 
 def profit_ratio(grid: PriceGrid, mass: np.ndarray, close: float) -> float:

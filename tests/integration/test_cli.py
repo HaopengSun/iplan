@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pandas as pd
 import pytest
 from typer.testing import CliRunner
 
@@ -78,7 +79,7 @@ def test_chips(fake, isolated_home):
     r = runner.invoke(app, ["data", "chips", "nvda", "--date", "2020-06-10", "--history", "3"])
     assert r.exit_code == 0, r.output
     assert "week ending 2020-06-05" in r.output
-    assert "chips in profit" in r.output and "Price peaks" in r.output
+    assert "Chips in profit" in r.output and "Price peaks" in r.output
     assert "2020-05-22" in r.output and "2020-05-15" not in r.output
     assert len(list((isolated_home / "cache" / "indicators").glob("NVDA_chips_a_*.npz"))) == 1
 
@@ -86,11 +87,33 @@ def test_chips(fake, isolated_home):
 def test_chips_problems(fake):
     assert runner.invoke(app, ["data", "chips", "NVDA"]).exit_code == 3  # not fetched
     runner.invoke(app, ["data", "fetch", "NVDA", "NEWCO"])
-    assert "Not built yet" in runner.invoke(app, ["data", "chips", "NVDA", "--model", "B"]).output
     assert runner.invoke(app, ["data", "chips", "NVDA", "--model", "C"]).exit_code == 2
     assert runner.invoke(app, ["data", "chips", "NVDA", "--bins", "0"]).exit_code == 2
     assert runner.invoke(app, ["data", "chips", "NVDA", "--date", "1999-01-01"]).exit_code == 3
     assert "Less than 36 months" in runner.invoke(app, ["data", "chips", "NEWCO"]).output
+
+
+def test_chips_both_models(fake, isolated_home):
+    fake.shares_frame = pd.DataFrame(
+        {"shares": [1e9], "source": ["history"]},
+        index=pd.DatetimeIndex(["2015-01-02"], name="date"),
+    )
+    runner.invoke(app, ["data", "fetch", "NVDA"])
+    r = runner.invoke(app, ["data", "chips", "NVDA", "--history", "2"])
+    assert r.exit_code == 0, r.output
+    assert "Model A" in r.output and "Model B" in r.output and "average cost" in r.output
+    assert "Share counts start" not in r.output
+    old = runner.invoke(app, ["data", "chips", "NVDA", "--model", "b", "--date", "2014-06-06"])
+    assert "Model A" not in old.output and "Share counts start 2015-01-02" in old.output
+    bad = runner.invoke(app, ["data", "chips", "NVDA", "--decay", "0"])
+    assert bad.exit_code == 2
+
+
+def test_chips_without_share_counts(fake):
+    runner.invoke(app, ["data", "fetch", "NVDA"])
+    both = runner.invoke(app, ["data", "chips", "NVDA"])
+    assert both.exit_code == 0 and "Model B skipped" in both.output and "Model A" in both.output
+    assert runner.invoke(app, ["data", "chips", "NVDA", "--model", "B"]).exit_code == 3
 
 
 def test_info_for_missing_ticker(fake):

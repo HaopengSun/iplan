@@ -42,15 +42,25 @@ def parse_params(model: type[P], what: str, values: dict[str, Any]) -> P:
 
 @dataclass(frozen=True)
 class Bars:
-    """The input every indicator gets: one ticker's daily and completed weekly bars."""
+    """The input every indicator gets: one ticker's daily and completed weekly bars.
+
+    Share counts are optional; only indicators with uses_shares need them.
+    """
 
     ticker: str
     daily: pd.DataFrame
     weekly: pd.DataFrame
+    shares: pd.DataFrame | None = None
 
     @classmethod
-    def from_daily(cls, ticker: str, daily: pd.DataFrame, now: datetime | None = None) -> Bars:
-        return cls(ticker.upper(), daily, to_weekly(daily, now=now))
+    def from_daily(
+        cls,
+        ticker: str,
+        daily: pd.DataFrame,
+        now: datetime | None = None,
+        shares: pd.DataFrame | None = None,
+    ) -> Bars:
+        return cls(ticker.upper(), daily, to_weekly(daily, now=now), shares)
 
     @cached_property
     def fingerprint(self) -> str:
@@ -63,6 +73,15 @@ class Bars:
         h.update(self.daily.index.to_numpy(dtype="datetime64[ns]").tobytes())
         h.update(self.daily[PRICE_COLUMNS].to_numpy(dtype="float64").tobytes())
         h.update(self.weekly.index.to_numpy(dtype="datetime64[ns]").tobytes())
+        return h.hexdigest()[:12]
+
+    @cached_property
+    def fingerprint_with_shares(self) -> str:
+        """Like fingerprint, but also changes when the share counts do."""
+        h = hashlib.sha1(self.fingerprint.encode())
+        if self.shares is not None:
+            h.update(self.shares.index.to_numpy(dtype="datetime64[ns]").tobytes())
+            h.update(self.shares["shares"].to_numpy(dtype="float64").tobytes())
         return h.hexdigest()[:12]
 
 
@@ -84,6 +103,7 @@ class Indicator(Protocol):
     version: ClassVar[int]  # raise it when the maths changes, so old cache files are ignored
     Params: ClassVar[type[IndicatorParams]]
     cacheable: ClassVar[bool]
+    uses_shares: ClassVar[bool]  # its cached result depends on the share counts too
 
     def compute(self, bars: Bars, params: Any) -> Any: ...
 

@@ -27,6 +27,22 @@ def split_adjust_shares(shares: pd.DataFrame, splits: pd.Series) -> pd.DataFrame
     return out
 
 
+def clean_shares(shares: pd.DataFrame) -> pd.DataFrame:
+    """Ignore single wrong reports: each count becomes the median of the last 3 reports.
+
+    Yahoo sometimes has one bad value, for example a post-split count dated before
+    the split. Only past reports are used, so a real change shows up one report late.
+    """
+    out = shares.sort_index()
+    out = out[~out.index.duplicated(keep="last")].copy()
+    if out.empty:
+        return out
+    # Repeat the first report, so the median always has 3 values.
+    first = out["shares"].iloc[[0, 0]]
+    out["shares"] = pd.concat([first, out["shares"]]).rolling(3).median().to_numpy()[2:]
+    return out
+
+
 def shares_daily(shares: pd.DataFrame, index: pd.DatetimeIndex) -> pd.DataFrame:
     """Align share counts to trading days.
 
