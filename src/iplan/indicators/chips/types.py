@@ -8,9 +8,17 @@ from typing import Protocol
 
 import numpy as np
 import pandas as pd
+from pydantic import Field
 
 from iplan.core.errors import DataUnavailable
+from iplan.indicators.base import IndicatorParams
 from iplan.indicators.chips.grid import PriceGrid
+
+
+class ChipParams(IndicatorParams):
+    """Settings every chip model has."""
+
+    bucket_pct: float = Field(0.005, ge=0.0005, le=0.05)  # width of the fixed price buckets
 
 
 @dataclass(frozen=True)
@@ -32,6 +40,26 @@ class ChipSnapshots:
         if i < 0:
             raise DataUnavailable(f"no completed week on or before {pd.Timestamp(day).date()}")
         return i
+
+    def to_arrays(self) -> dict[str, np.ndarray]:
+        """For the indicator cache."""
+        return {
+            "pct": np.array(self.grid.pct),
+            "k0": np.array(self.grid.k0),
+            "week_ends": self.week_ends.to_numpy(dtype="datetime64[ns]"),
+            "mass": self.mass,
+            "warm": self.warm,
+        }
+
+    @classmethod
+    def from_arrays(cls, arrays: dict[str, np.ndarray]) -> ChipSnapshots:
+        mass = arrays["mass"]
+        return cls(
+            PriceGrid(float(arrays["pct"]), int(arrays["k0"]), mass.shape[1]),
+            pd.DatetimeIndex(arrays["week_ends"], name="date"),
+            mass,
+            arrays["warm"],
+        )
 
 
 class ChipModel(Protocol):

@@ -34,6 +34,7 @@ class MovingAverages:
     version: ClassVar[int] = 1
     Params: ClassVar[type[IndicatorParams]] = MAParams
     cacheable: ClassVar[bool] = False  # faster to compute than to read
+    uses_shares: ClassVar[bool] = False
 
     def compute(self, bars: Bars, params: MAParams) -> pd.DataFrame:
         return moving_averages(bars.weekly, params.windows)

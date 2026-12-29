@@ -27,7 +27,8 @@ class IndicatorCache:
 
     def path(self, indicator: Indicator, key: str, bars: Bars) -> Path:
         last = f"{bars.daily.index[-1]:%Y%m%d}" if len(bars.daily) else "empty"
-        return self.folder / f"{self._prefix(indicator, key, bars)}{last}_{bars.fingerprint}.npz"
+        data = bars.fingerprint_with_shares if indicator.uses_shares else bars.fingerprint
+        return self.folder / f"{self._prefix(indicator, key, bars)}{last}_{data}.npz"
 
     def load(self, indicator: Indicator, key: str, bars: Bars) -> Any | None:
         """The stored result, or None when there is none or it can't be read."""
