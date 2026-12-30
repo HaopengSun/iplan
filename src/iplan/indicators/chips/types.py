@@ -41,6 +41,12 @@ class ChipSnapshots:
             raise DataUnavailable(f"no completed week on or before {pd.Timestamp(day).date()}")
         return i
 
+    def first_weeks(self, count: int) -> ChipSnapshots:
+        """Only the first `count` weeks; a view, so it costs nothing."""
+        return ChipSnapshots(
+            self.grid, self.week_ends[:count], self.mass[:count], self.warm[:count]
+        )
+
     def to_arrays(self) -> dict[str, np.ndarray]:
         """For the indicator cache."""
         return {

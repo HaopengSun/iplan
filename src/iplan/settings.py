@@ -145,6 +145,23 @@ def resolve_config_dir(config_dir: Path | None = None) -> Path | None:
     return local if local.is_dir() else None
 
 
+def _read_yaml(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as e:
+        raise ConfigError(f"{path} is not valid YAML: {e}") from e
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{path} must be a mapping of settings")
+    return raw
+
+
+def load_strategy_config(config_dir: Path | None, name: str) -> dict[str, Any]:
+    """A strategy's own settings from configs/strategies/<name>.yaml; {} without a file."""
+    return {} if config_dir is None else _read_yaml(config_dir / "strategies" / f"{name}.yaml")
+
+
 def load_settings(
     config_dir: Path | None = None, overrides: dict[str, Any] | None = None
 ) -> Settings:
@@ -153,14 +170,7 @@ def load_settings(
     if cfg_dir is not None:
         if not cfg_dir.is_dir():
             raise ConfigError(f"Config folder not found: {cfg_dir}")
-        path = cfg_dir / "default.yaml"
-        if path.exists():
-            try:
-                raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-            except yaml.YAMLError as e:
-                raise ConfigError(f"{path} is not valid YAML: {e}") from e
-            if not isinstance(raw, dict):
-                raise ConfigError(f"{path} must be a mapping of settings")
+        raw = _read_yaml(cfg_dir / "default.yaml")
 
     home = _expand(os.environ.get("IPLAN_HOME") or "~/.iplan")
     raw = _deep_merge({"home": home, "config_dir": cfg_dir}, raw)
