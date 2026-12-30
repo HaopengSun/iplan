@@ -1,0 +1,21 @@
+# Defaults of the chip_support strategy. --param name=value overrides these.
+model: both               # chip model: A (volume profile), B (turnover decay) or both
+lookback_months: 36       # model A
+decay: 1.0                # model B; not yet matched to Tonghuashun
+bins: 100
+max_dist: 0.15            # support is at most 15% below the close
+min_strength: 0.08        # and holds at least 8% of all chips
+
+# When to buy
+market_filter: true       # the sector index must be in an uptrend too
+mas: [5, 10, 20]          # weekly averages that may match the support
+ma_tol: 0.02              # within 2%
+order_weeks: 4            # how long the buy order stays open
+cooldown_weeks: 4         # after a stop-out, wait before buying the same level again
+
+# When to sell
+stop: 0.03                # sell after a weekly close 3% below the support
+trail_from_r: 2.0         # hold_trend: once up 2R, sell when the trend breaks
+trail_ma: 10              # hold_trend: the trend is this weekly average
+target: 0.20              # sell_strength: sell at +20%
+max_weeks: 26             # hold_trend and sell_strength: time limit

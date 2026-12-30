@@ -5,7 +5,8 @@ from pathlib import Path
 import pytest
 
 from iplan.core.errors import ConfigError
-from iplan.settings import load_settings
+from iplan.settings import load_settings, load_strategy_config
+from iplan.strategies import get
 
 REPO_CONFIGS = Path(__file__).resolve().parents[2] / "configs"
 
@@ -59,3 +60,10 @@ def test_config_dir_from_env(tmp_path, monkeypatch):
     (cfg / "default.yaml").write_text("default_index: SPY\n")
     monkeypatch.setenv("IPLAN_CONFIG_DIR", str(cfg))
     assert load_settings().default_index == "SPY"
+
+
+def test_strategy_yaml_matches_the_defaults_in_code():
+    params = get("chip_support").Params
+    values = load_strategy_config(REPO_CONFIGS, "chip_support")
+    assert params(**values) == params()
+    assert load_strategy_config(REPO_CONFIGS, "nope") == {}
